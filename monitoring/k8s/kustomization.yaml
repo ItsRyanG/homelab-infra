@@ -5,3 +5,4 @@ namespace: monitoring
 
 resources:
   - ingress-prometheus.yaml
+  - prometheusrule-backups.yaml

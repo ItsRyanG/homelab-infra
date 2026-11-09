@@ -1,0 +1,54 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: backup-jobs
+  namespace: monitoring
+  labels:
+    # Prometheus only loads rules carrying this label (see its ruleSelector).
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: backup-jobs
+      rules:
+        # The nzbget backup hung for 89 days and nothing noticed, because a Job
+        # that never finishes also never fails. Staleness catches that and every
+        # other way a backup can quietly stop: a stuck pod, a suspended CronJob,
+        # a dead mount, or a script that exits non-zero every night.
+        - alert: BackupStale
+          expr: |
+            time() - (
+              max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{namespace=~"nzbget|sonarr|radarr"})
+              or
+              max by (namespace, cronjob) (kube_cronjob_created{namespace=~"nzbget|sonarr|radarr"})
+            ) > 129600
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.cronjob }} has not succeeded in over 36 hours"
+            description: >-
+              No successful run of {{ $labels.namespace }}/{{ $labels.cronjob }} for
+              {{ $value | humanizeDuration }}. The fallback to kube_cronjob_created
+              means a CronJob that has never succeeded alerts too.
+
+        # Faster signal: the most recent scheduled run finished its window and
+        # the last success is older than it, so that run failed. Detects within
+        # about two hours instead of waiting out the 36h staleness window.
+        - alert: BackupLastRunFailed
+          expr: |
+            (
+              kube_cronjob_status_last_schedule_time{namespace=~"nzbget|sonarr|radarr"}
+              - on (namespace, cronjob)
+              kube_cronjob_status_last_successful_time{namespace=~"nzbget|sonarr|radarr"}
+            ) > 3600
+            and on (namespace, cronjob)
+            (time() - kube_cronjob_status_last_schedule_time{namespace=~"nzbget|sonarr|radarr"}) > 5400
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Latest {{ $labels.cronjob }} run failed"
+            description: >-
+              The last scheduled run of {{ $labels.namespace }}/{{ $labels.cronjob }}
+              is over 90 minutes old (past its 30 minute deadline and retries) and
+              the last success predates it.
