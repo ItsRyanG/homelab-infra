@@ -18,6 +18,38 @@ spec:
       labels:
         app: netbootxyz
     spec:
+      initContainers:
+        # dnsmasq runs with --tftp-secure, which only serves files owned by its
+        # own user (uid 1000). ConfigMap volumes are root-owned, so mounting
+        # them straight into /config/menus gives "Access Violation". Copy the
+        # files in with the right owner instead. Copying single files leaves
+        # the menus the container downloads into /config/menus untouched.
+        - name: install-menus
+          image: ghcr.io/netbootxyz/netbootxyz:0.7.6-nbxyz29
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              mkdir -p /config/menus/custom
+              cp /menus-src/local-vars.ipxe /config/menus/local-vars.ipxe
+              cp /menus-src/custom.ipxe /config/menus/custom/custom.ipxe
+              chown 1000:1000 /config/menus/local-vars.ipxe /config/menus/custom /config/menus/custom/custom.ipxe
+          securityContext:
+            runAsUser: 0
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: menus
+              mountPath: /menus-src
+              readOnly: true
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
       containers:
         - name: netbootxyz
           image: ghcr.io/netbootxyz/netbootxyz:0.7.6-nbxyz29
@@ -40,15 +72,6 @@ spec:
               mountPath: /config
             - name: assets
               mountPath: /assets
-            # Single files, so the menus the container downloads into
-            # /config/menus are left alone.
-            - name: menus
-              mountPath: /config/menus/local-vars.ipxe
-              subPath: local-vars.ipxe
-              readOnly: true
-            - name: menus
-              mountPath: /config/menus/custom
-              readOnly: true
           readinessProbe:
             httpGet:
               path: /
