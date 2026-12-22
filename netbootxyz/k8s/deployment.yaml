@@ -1,0 +1,61 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: netbootxyz
+  namespace: netbootxyz
+  labels:
+    app: netbootxyz
+spec:
+  replicas: 1
+  # RWO volumes: the old pod must release them before the new one starts.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: netbootxyz
+  template:
+    metadata:
+      labels:
+        app: netbootxyz
+    spec:
+      containers:
+        - name: netbootxyz
+          image: ghcr.io/netbootxyz/netbootxyz:0.7.6-nbxyz29
+          env:
+            # Serve every TFTP transfer from UDP 69. Stock TFTP answers from a
+            # random high port, and a Service's DNAT never un-translates a reply
+            # from a port the client did not contact, so PXE stalls without this.
+            - name: TFTPD_OPTS
+              value: "--tftp-single-port"
+          ports:
+            - name: tftp
+              containerPort: 69
+              protocol: UDP
+            - name: webapp
+              containerPort: 3000
+            - name: assets
+              containerPort: 80
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: assets
+              mountPath: /assets
+          readinessProbe:
+            httpGet:
+              path: /
+              port: webapp
+            initialDelaySeconds: 10
+          resources:
+            requests:
+              cpu: 25m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: netbootxyz-config
+        - name: assets
+          persistentVolumeClaim:
+            claimName: netbootxyz-assets

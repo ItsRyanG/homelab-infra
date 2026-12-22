@@ -1,0 +1,36 @@
+# TFTP: fixed LAN address that the router's DHCP "next-server" points at.
+# Local policy keeps the client's source IP intact and avoids an extra hop.
+apiVersion: v1
+kind: Service
+metadata:
+  name: netbootxyz-tftp
+  namespace: netbootxyz
+  annotations:
+    metallb.universe.tf/loadBalancerIPs: 192.168.2.81
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  selector:
+    app: netbootxyz
+  ports:
+    - name: tftp
+      port: 69
+      targetPort: tftp
+      protocol: UDP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: netbootxyz
+  namespace: netbootxyz
+spec:
+  type: ClusterIP
+  selector:
+    app: netbootxyz
+  ports:
+    - name: webapp
+      port: 3000
+      targetPort: webapp
+    - name: assets
+      port: 80
+      targetPort: assets
