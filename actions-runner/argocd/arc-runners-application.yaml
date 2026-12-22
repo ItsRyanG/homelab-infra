@@ -1,0 +1,36 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: arc-runners
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: ghcr.io/actions/actions-runner-controller-charts
+    chart: gha-runner-scale-set
+    targetRevision: 0.15.1
+    helm:
+      # The release name becomes the runner label. Workflows select these
+      # runners with `runs-on: k3s`, not `runs-on: self-hosted`.
+      releaseName: k3s
+      values: |
+        githubConfigUrl: https://github.com/ItsRyanG/lab
+        # Pre-created Secret in this namespace holding the GitHub credential
+        # (github_token, or github_app_* keys). Never committed.
+        githubConfigSecret: github-runner-secret
+        minRunners: 0
+        maxRunners: 2
+        controllerServiceAccount:
+          namespace: arc-systems
+          name: arc-gha-rs-controller
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: arc-runners
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
