@@ -40,6 +40,15 @@ spec:
               mountPath: /config
             - name: assets
               mountPath: /assets
+            # Single files, so the menus the container downloads into
+            # /config/menus are left alone.
+            - name: menus
+              mountPath: /config/menus/local-vars.ipxe
+              subPath: local-vars.ipxe
+              readOnly: true
+            - name: menus
+              mountPath: /config/menus/custom
+              readOnly: true
           readinessProbe:
             httpGet:
               path: /
@@ -59,3 +68,6 @@ spec:
         - name: assets
           persistentVolumeClaim:
             claimName: netbootxyz-assets
+        - name: menus
+          configMap:
+            name: netbootxyz-menus

@@ -1,0 +1,55 @@
+# Menu overrides for the netboot.xyz container.
+#
+# netboot.xyz.efi fetches tftp://<next-server>/local-vars.ipxe before it loads
+# the main menu. Setting custom_url there adds a "Custom URL Menu" entry that
+# chains <custom_url>/custom.ipxe, which is where the Proxmox entries live.
+#
+# Why custom Proxmox entries: the stock menu boots the installer with
+# "vga=791 video=vesafb:ywrap,mtrr", BIOS-era framebuffer options that
+# mis-size the console on a UEFI machine (the picture is mis-scaled and the
+# bottom-right corner is cut off over a KVM). A USB installer never passes them.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: netbootxyz-menus
+  namespace: netbootxyz
+data:
+  local-vars.ipxe: |
+    #!ipxe
+    set custom_url tftp://${next-server}/custom
+  custom.ipxe: |
+    #!ipxe
+    # Same kernel/initrd/ISO as the stock Proxmox VE entry, pinned to 9.2-1.
+    # Update kernel_url by hand when the stock menu moves to a newer release.
+    set kernel_url ${live_endpoint}/asset-mirror/releases/download/9.2-1-4bbcc809/
+
+    :menu
+    menu Proxmox VE 9.2-1 (no vga/vesafb parameters)
+    item pve-normal ${space} Proxmox VE (graphical installer)
+    item pve-nomodeset ${space} Proxmox VE (graphical, nomodeset)
+    item pve-text ${space} Proxmox VE (text installer, nomodeset)
+    item back ${space} Back
+    choose pve_choice || goto back
+    goto ${pve_choice}
+
+    :pve-normal
+    set params splash=silent
+    goto boot
+
+    :pve-nomodeset
+    set params splash=silent nomodeset
+    goto boot
+
+    :pve-text
+    set params splash=silent proxtui nomodeset
+    goto boot
+
+    :boot
+    imgfree
+    kernel ${kernel_url}vmlinuz ramdisk_size=16777216 rw quiet ${params} initrd=initrd.magic
+    initrd ${kernel_url}initrd
+    initrd ${kernel_url}proxmox.iso /proxmox.iso
+    boot
+
+    :back
+    exit
