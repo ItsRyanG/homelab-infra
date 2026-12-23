@@ -7,24 +7,67 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
-  source:
-    repoURL: ghcr.io/actions/actions-runner-controller-charts
-    chart: gha-runner-scale-set
-    targetRevision: 0.15.1
-    helm:
-      # The release name becomes the runner label. Workflows select these
-      # runners with `runs-on: k3s`, not `runs-on: self-hosted`.
-      releaseName: k3s
-      values: |
-        githubConfigUrl: https://github.com/ItsRyanG/lab
-        # Pre-created Secret in this namespace holding the GitHub credential
-        # (github_token, or github_app_* keys). Never committed.
-        githubConfigSecret: github-runner-secret
-        minRunners: 0
-        maxRunners: 2
-        controllerServiceAccount:
-          namespace: arc-systems
-          name: arc-gha-rs-controller
+  sources:
+    - repoURL: ghcr.io/actions/actions-runner-controller-charts
+      chart: gha-runner-scale-set
+      targetRevision: 0.15.1
+      helm:
+        # The release name becomes the runner label. Workflows select these
+        # runners with `runs-on: k3s`, not `runs-on: self-hosted`.
+        releaseName: k3s
+        values: |
+          githubConfigUrl: https://github.com/ItsRyanG/lab
+          # Pre-created Secret in this namespace holding the GitHub credential
+          # (github_token, or github_app_* keys). Never committed.
+          githubConfigSecret: github-runner-secret
+          minRunners: 0
+          maxRunners: 2
+          controllerServiceAccount:
+            namespace: arc-systems
+            name: arc-gha-rs-controller
+
+          # Overriding the pod template replaces the chart default, so the
+          # runner container is spelled out in full.
+          template:
+            spec:
+              # Lets OpenTofu read and write its state Secret in tofu-state.
+              serviceAccountName: tofu-runner
+              containers:
+                - name: runner
+                  image: ghcr.io/actions/actions-runner:2.339.1
+                  command: ["/home/runner/run.sh"]
+                  env:
+                    - name: KUBE_IN_CLUSTER_CONFIG
+                      value: "true"
+                    # Proxmox credentials come from a Secret created by the
+                    # lab repo's bootstrap script. Optional, so the runner
+                    # still starts before bootstrap has been run.
+                    - name: PROXMOX_VE_ENDPOINT
+                      valueFrom:
+                        secretKeyRef:
+                          name: proxmox-api
+                          key: endpoint
+                          optional: true
+                    - name: PROXMOX_VE_API_TOKEN
+                      valueFrom:
+                        secretKeyRef:
+                          name: proxmox-api
+                          key: api-token
+                          optional: true
+                    # Proxmox uses a self-signed certificate. Remove once it
+                    # has a trusted one.
+                    - name: PROXMOX_VE_INSECURE
+                      value: "true"
+                  resources:
+                    requests:
+                      cpu: 100m
+                      memory: 256Mi
+                    limits:
+                      cpu: "2"
+                      memory: 2Gi
+    - repoURL: https://github.com/ItsRyanG/homelab-infra.git
+      targetRevision: main
+      path: actions-runner/k8s
   destination:
     server: https://kubernetes.default.svc
     namespace: arc-runners

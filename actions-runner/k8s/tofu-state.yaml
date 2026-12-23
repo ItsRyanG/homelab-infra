@@ -1,0 +1,39 @@
+# Access for OpenTofu runs on the runner pods. State is stored by the
+# "kubernetes" backend as a Secret (plus a Lease for locking) in tofu-state.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tofu-state
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tofu-runner
+  namespace: arc-runners
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tofu-state
+  namespace: tofu-state
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list", "create", "update", "patch", "delete"]
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["get", "list", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tofu-state
+  namespace: tofu-state
+subjects:
+  - kind: ServiceAccount
+    name: tofu-runner
+    namespace: arc-runners
+roleRef:
+  kind: Role
+  name: tofu-state
+  apiGroup: rbac.authorization.k8s.io
