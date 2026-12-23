@@ -6,7 +6,9 @@ set -euo pipefail
 url="${LOG_URL:-http://192.168.2.82:9428/insert/journald}"
 
 if command -v apt-get >/dev/null; then
-  apt-get update -qq
+  # Proxmox without a subscription fails on its enterprise repos; the package
+  # comes from Debian, so carry on.
+  apt-get update -qq || echo "warning: some repositories failed to update" >&2
   apt-get install -y -qq systemd-journal-remote
 else
   dnf install -y -q systemd-journal-remote
