@@ -1,0 +1,17 @@
+# Ingest address for hosts outside the cluster. This port has no
+# authentication and also serves queries, so it must stay LAN-only.
+apiVersion: v1
+kind: Service
+metadata:
+  name: victorialogs
+  namespace: logging
+  annotations:
+    metallb.universe.tf/loadBalancerIPs: 192.168.2.82
+spec:
+  type: LoadBalancer
+  selector:
+    app: victorialogs
+  ports:
+    - name: http
+      port: 9428
+      targetPort: http
