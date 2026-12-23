@@ -36,27 +36,10 @@ spec:
                 - name: runner
                   image: ghcr.io/actions/actions-runner:2.339.1
                   command: ["/home/runner/run.sh"]
+                  # Proxmox credentials are deliberately not set here: they live
+                  # in a GitHub environment and reach only the apply job.
                   env:
                     - name: KUBE_IN_CLUSTER_CONFIG
-                      value: "true"
-                    # Proxmox credentials come from a Secret created by the
-                    # lab repo's bootstrap script. Optional, so the runner
-                    # still starts before bootstrap has been run.
-                    - name: PROXMOX_VE_ENDPOINT
-                      valueFrom:
-                        secretKeyRef:
-                          name: proxmox-api
-                          key: endpoint
-                          optional: true
-                    - name: PROXMOX_VE_API_TOKEN
-                      valueFrom:
-                        secretKeyRef:
-                          name: proxmox-api
-                          key: api-token
-                          optional: true
-                    # Proxmox uses a self-signed certificate. Remove once it
-                    # has a trusted one.
-                    - name: PROXMOX_VE_INSECURE
                       value: "true"
                   resources:
                     requests:
